@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lenz's Law Elevator Braking System - 3D Simulation</title>
+    <!-- Tailwind CSS for sleek UI overlays -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            user-select: none;
+        }
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        /* Custom Range Sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(148, 163, 184, 0.25);
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        }
+        /* Custom scrollbar for small viewports */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- 3D Viewport Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top Header Banner -->
+    <header class="fixed top-3 left-3 right-3 sm:left-5 sm:right-auto z-10 pointer-events-none">
+        <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto max-w-md">
+            <div class="flex items-center gap-2.5">
+                <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">BEJ20303 / BEV20303 • Electromagnetic Fields & Waves</span>
+            </div>
+            <h1 class="text-base sm:text-lg font-bold text-white mt-0.5 leading-tight">
+                Lenz’s Law Elevator Emergency Brake
+            </h1>
+            <p class="text-xs text-slate-300 mt-1">
+                3D Interactive Prototype • Drag to orbit, scroll to zoom, or press <kbd class="px-1.5 py-0.5 text-[10px] bg-slate-800 border border-slate-600 rounded">Space</kbd> to drop.
+            </p>
+        </div>
+    </header>
+
+    <!-- Camera Presets (Bottom Left on Desktop, Top Right Toggle on Mobile) -->
+    <div class="fixed bottom-4 left-4 z-10 flex flex-wrap gap-2">
+        <button onclick="setCameraView('iso')" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition px-3 py-2 rounded-xl text-xs font-medium text-slate-200 flex items-center gap-1.5">
+            <span>🎥</span> Isometric
+        </button>
+        <button onclick="setCameraView('front')" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition px-3 py-2 rounded-xl text-xs font-medium text-slate-200 flex items-center gap-1.5">
+            <span>📐</span> Front View
+        </button>
+        <button onclick="setCameraView('coil')" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition px-3 py-2 rounded-xl text-xs font-medium text-slate-200 flex items-center gap-1.5">
+            <span>🔍</span> Coil Close-Up
+        </button>
+    </div>
+
+    <!-- Mobile Panel Toggle Button -->
+    <button id="toggle-ui-btn" onclick="toggleControlPanel()" class="sm:hidden fixed top-3 right-3 z-20 glass-panel px-3 py-2 rounded-xl text-xs font-semibold text-sky-400">
+        Controls
+    </button>
+
+    <!-- Right Control & Telemetry Sidebar -->
+    <aside id="control-panel" class="fixed top-24 sm:top-4 right-3 sm:right-4 bottom-16 sm:bottom-4 w-[calc(100vw-1.5rem)] sm:w-80 z-10 glass-panel rounded-2xl p-4 flex flex-col gap-3.5 overflow-y-auto transition-transform duration-300">
+        
+        <!-- Primary Action Buttons -->
+        <div class="grid grid-cols-2 gap-2">
+            <button id="btn-release" onclick="releaseCabin()" class="bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-95 transition text-white font-semibold text-xs py-2.5 px-3 rounded-xl shadow-lg shadow-sky-500/25 flex items-center justify-center gap-1.5 cursor-pointer">
+                <span>⬇️</span> Release Cabin
+            </button>
+            <button id="btn-reset" onclick="resetCabin()" class="bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-slate-200 border border-slate-600/70 font-semibold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer">
+                <span>🔄</span> Reset Top
+            </button>
+        </div>
+
+        <!-- Lenz's Law Circuit Toggle Switch -->
+        <div class="bg-slate-900/75 border border-slate-700/70 rounded-xl p-3">
+            <div class="flex items-center justify-between">
+                <div>
+                    <div class="text-xs font-semibold text-white">Copper Coil Circuit Switch</div>
+                    <div id="switch-status-sub" class="text-[11px] text-emerald-400 font-medium mt-0.5">
+                        CLOSED LOOP (Lenz's Law Active)
+                    </div>
+                </div>
+                <button id="btn-switch" onclick="toggleBrakeSwitch()" role="switch" aria-checked="true" class="relative inline-flex h-7 w-13 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-emerald-500 transition-colors duration-200 ease-in-out focus:outline-none">
+                    <span id="switch-knob" class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-6"></span>
+                </button>
+            </div>
+            <p id="switch-theory-hint" class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+                Induced current $I$ flows through the closed copper coil, generating an opposing magnetic field ($F_{brake} \propto v$).
+            </p>
+        </div>
+
+        <!-- Parameters Sliders -->
+        <div class="bg-slate-900/75 border border-slate-700/70 rounded-xl p-3 space-y-3">
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300 font-medium">Copper Coil Turns ($N$)</span>
+                    <span id="val-turns" class="text-amber-400 font-bold">500 turns</span>
+                </div>
+                <input id="slider-turns" type="range" min="100" max="1000" step="50" value="500" class="w-full" oninput="updateParams()">
+            </div>
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300 font-medium">NdFeB Magnet Grade</span>
+                    <span id="val-magnet" class="text-sky-400 font-bold">N52 (1.45 T)</span>
+                </div>
+                <input id="slider-magnet" type="range" min="1" max="5" step="1" value="4" class="w-full" oninput="updateParams()">
+            </div>
+        </div>
+
+        <!-- Real-Time Telemetry Readout -->
+        <div class="grid grid-cols-2 gap-2">
+            <div class="bg-slate-900/80 border border-slate-700/60 rounded-xl p-2.5">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Cabin Velocity</div>
+                <div class="text-base font-bold text-white mt-0.5"><span id="tel-vel">0.00</span> <span class="text-xs font-normal text-slate-400">m/s</span></div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-700/60 rounded-xl p-2.5">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Drop Time</div>
+                <div class="text-base font-bold text-sky-400 mt-0.5"><span id="tel-time">0.00</span> <span class="text-xs font-normal text-slate-400">s</span></div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-700/60 rounded-xl p-2.5">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Induced EMF ($\mathcal{E}$)</div>
+                <div class="text-base font-bold text-amber-400 mt-0.5"><span id="tel-emf">0.00</span> <span class="text-xs font-normal text-slate-400">V</span></div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-700/60 rounded-xl p-2.5">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Braking Force</div>
+                <div class="text-base font-bold text-emerald-400 mt-0.5"><span id="tel-force">0.00</span> <span class="text-xs font-normal text-slate-400">N</span></div>
+            </div>
+        </div>
+
+        <!-- Live Graph Canvas: Velocity & Induced EMF vs Time -->
+        <div class="bg-slate-900/85 border border-slate-700/70 rounded-xl p-2.5 flex-1 min-h-[145px] flex flex-col">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold text-slate-200">Live Drop Telemetry</span>
+                <div class="flex items-center gap-2.5 text-[10px]">
+                    <span class="flex items-center gap-1 text-sky-400"><span class="w-2 h-0.5 bg-sky-400 inline-block"></span>Velocity</span>
+                    <span class="flex items-center gap-1 text-amber-400"><span class="w-2 h-0.5 bg-amber-400 inline-block"></span>EMF</span>
+                </div>
+            </div>
+            <div class="relative flex-1 w-full h-full min-h-[105px]">
+                <canvas id="telemetry-chart" class="w-full h-full block rounded-lg bg-slate-950/70"></canvas>
+            </div>
+        </div>
+
+        <!-- Landing Status Banner -->
+        <div id="landing-banner" class="hidden rounded-xl px-3 py-2 text-xs font-medium text-center border"></div>
+
+    </aside>
+
+    <script>
+        // =========================================================================
+        // 1. GLOBAL SIMULATION STATE & ELECTROMAGNETIC PARAMETERS
+        // =========================================================================
+        const simState = {
+            isDropping: false,
+            hasLanded: false,
+            brakeEnabled: true,     // true = Closed Copper Loop, false = Open Circuit
+            turns: 500,             // Coil turns N (100 - 1000)
+            magnetGradeIndex: 4,    // 1..5
+            magnetTesla: 1.45,      // Surface flux density B (Tesla)
+            
+            // Physical dimensions in simulation units (1 unit = 10 cm)
+            topY: 5.4,              // Initial cabin center Y
+            bottomY: 0.72,          // Landing position Y on foam pad
+            coilCenterY: 1.85,      // Center of copper coil cylinder
+            coilHeight: 2.3,        // Height of copper coil cylinder
+            cabinMass: 0.25,        // kg (250g scaled cabin)
+            
+            // Dynamic kinematics
+            y: 5.4,
+            v: 0,                   // downward velocity (m/s, positive = downward)
+            t: 0,                   // elapsed drop time (s)
+            emf: 0,                 // Induced EMF (Volts)
+            brakeForce: 0,          // Opposing Lenz force (Newtons)
+            
+            // Telemetry history for graphing
+            history: []
+        };
+
+        const magnetGrades = [
+            { label: "N35 (1.18 T)", tesla: 1.18 },
+            { label: "N40 (1.26 T)", tesla: 1.26 },
+            { label: "N45 (1.35 T)", tesla: 1.35 },
+            { label: "N52 (1.45 T)", tesla: 1.45 },
+            { label: "N55 (1.50 T)", tesla: 1.50 }
+        ];
+
+        // =========================================================================
+        // 2. THREE.JS SCENE, CAMERA, RENDERER & STUDIO LIGHTING
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0f172a);
+        scene.fog = new THREE.FogExp2(0x0f172a, 0.032);
+
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(6.5, 4.4, 8.2);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 3.0, 0);
+        controls.minDistance = 3.5;
+        controls.maxDistance = 18;
+        controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
+        // Lighting Setup
+        const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.55);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        keyLight.position.set(6, 11, 7);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 2048;
+        keyLight.shadow.mapSize.height = 2048;
+        keyLight.shadow.camera.near = 1;
+        keyLight.shadow.camera.far = 25;
+        const d = 6;
+        keyLight.shadow.camera.left = -d;
+        keyLight.shadow.camera.right = d;
+        keyLight.shadow.camera.top = d + 3;
+        keyLight.shadow.camera.bottom = -2;
+        keyLight.shadow.bias = -0.0005;
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+        rimLight.position.set(-7, 6, -5);
+        scene.add(rimLight);
+
+        // Lab Table & Grid Floor
+        const floorGeo = new THREE.PlaneGeometry(40, 40);
+        const floorMat = new THREE.MeshStandardMaterial({
+            color: 0x1e293b,
+            roughness: 0.75,
+            metalness: 0.1
+        });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        const gridHelper = new THREE.GridHelper(24, 24, 0x334155, 0x1e293b);
+        gridHelper.position.y = 0.005;
+        scene.add(gridHelper);
+
+        // =========================================================================
+        // 3. BUILD 3D PROTOTYPE MODEL (MATCHING HAND-RELEASE DESIGN)
+        // =========================================================================
+        const prototypeGroup = new THREE.Group();
+        scene.add(prototypeGroup);
+
+        // Shared Materials
+        const acrylicMat = new THREE.MeshPhysicalMaterial({
+            color: 0xe2e8f0,
+            transparent: true,
+            opacity: 0.34,
+            roughness: 0.12,
+            metalness: 0.05,
+            transmission: 0.6,
+            thickness: 0.2
+        });
+
+        const steelMat = new THREE.MeshStandardMaterial({
+            color: 0xcbd5e1,
+            metalness: 0.88,
+            roughness: 0.22
+        });
+
+        const copperMat = new THREE.MeshStandardMaterial({
+            color: 0xd97706,
+            emissive: 0x7c2d12,
+            emissiveIntensity: 0.15,
+            metalness: 0.85,
+            roughness: 0.25
+        });
+
+        const bluePlasticMat = new THREE.MeshStandardMaterial({
+            color: 0x2563eb,
+            roughness: 0.35,
+            metalness: 0.1
+        });
+
+        const neodymiumMat = new THREE.MeshStandardMaterial({
+            color: 0xe2e8f0,
+            metalness: 0.92,
+            roughness: 0.18
+        });
+
+        // 3A. Clear Acrylic Base Plate & Top Plate
+        const basePlate = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 2.8), acrylicMat);
+        basePlate.position.set(0, 0.09, 0);
+        basePlate.castShadow = true;
+        basePlate.receiveShadow = true;
+        prototypeGroup.add(basePlate);
+
+        const topPlate = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 1.5), acrylicMat);
+        topPlate.position.set(0, 6.45, 0);
+        topPlate.castShadow = true;
+        prototypeGroup.add(topPlate);
+
+        // Soft Dark Foam Landing Pad at Base
+        const foamPad = new THREE.Mesh(
+            new THREE.BoxGeometry(1.3, 0.16, 1.1),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 })
+        );
+        foamPad.position.set(0, 0.26, 0);
+        foamPad.receiveShadow = true;
+        prototypeGroup.add(foamPad);
+
+        // 3B. Two Parallel Stainless-Steel Guide Rods
+        const rodX = 0.72;
+        const rodGeo = new THREE.CylinderGeometry(0.055, 0.055, 6.35, 24);
+        const leftRod = new THREE.Mesh(rodGeo, steelMat);
+        leftRod.position.set(-rodX, 3.25, 0);
+        leftRod.castShadow = true;
+        prototypeGroup.add(leftRod);
+
+        const rightRod = new THREE.Mesh(rodGeo, steelMat);
+        rightRod.position.set(rodX, 3.25, 0);
+        rightRod.castShadow = true;
+        prototypeGroup.add(rightRod);
+
+        // Top & Bottom Rod End Caps
+        [-rodX, rodX].forEach(x => {
+            const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 20), steelMat);
+            topCap.position.set(x, 6.54, 0);
+            prototypeGroup.add(topCap);
+        });
+
+        // 3C. Transparent Lower Acrylic Tube + Multi-Turn Copper Coil
+        const tubeRadius = 1.04;
+        const tubeHeight = 2.75;
+        const acrylicTube = new THREE.Mesh(
+            new THREE.CylinderGeometry(tubeRadius, tubeRadius, tubeHeight, 40, 1, true),
+            acrylicMat
+        );
+        acrylicTube.position.set(0, 1.56, 0);
+        prototypeGroup.add(acrylicTube);
+
+        // Copper Wire Coil Windings (Realistic Stacked Torus Rings)
+        const coilGroup = new THREE.Group();
+        prototypeGroup.add(coilGroup);
+
+        const coilRings = [];
+        function rebuildCoilVisuals(turns) {
+            while (coilGroup.children.length > 0) {
+                coilGroup.remove(coilGroup.children[0]);
+            }
+            coilRings.length = 0;
+
+            // Map 100..1000 turns to 22..58 visible thick copper rings
+            const visualRings = Math.round(18 + (turns / 1000) * 40);
+            const startY = simState.coilCenterY - simState.coilHeight / 2;
+            const stepY = simState.coilHeight / visualRings;
+
+            const ringGeo = new THREE.TorusGeometry(tubeRadius + 0.035, 0.026, 10, 48);
+            for (let i = 0; i < visualRings; i++) {
+                const matClone = copperMat.clone();
+                const ring = new THREE.Mesh(ringGeo, matClone);
+                ring.rotation.x = Math.PI / 2;
+                ring.position.y = startY + i * stepY;
+                ring.castShadow = true;
+                coilGroup.add(ring);
+                coilRings.push(ring);
+            }
+        }
+        rebuildCoilVisuals(simState.turns);
+
+        // 3D. Copper Lead Wires & Toggle Switch Box on Base
+        const switchBoxGroup = new THREE.Group();
+        switchBoxGroup.position.set(-1.18, 0.34, 0.65);
+        prototypeGroup.add(switchBoxGroup);
+
+        const switchBox = new THREE.Mesh(
+            new THREE.BoxGeometry(0.68, 0.32, 0.56),
+            new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.65 })
+        );
+        switchBox.castShadow = true;
+        switchBoxGroup.add(switchBox);
+
+        // Status LED on Switch Box
+        const statusLedMat = new THREE.MeshStandardMaterial({
+            color: 0x10b981,
+            emissive: 0x10b981,
+            emissiveIntensity: 1.5
+        });
+        const statusLed = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 16), statusLedMat);
+        statusLed.position.set(0.18, 0.17, 0.12);
+        switchBoxGroup.add(statusLed);
+
+        // Toggle Lever on Switch Box
+        const togglePivot = new THREE.Group();
+        togglePivot.position.set(-0.08, 0.16, 0);
+        switchBoxGroup.add(togglePivot);
+
+        const toggleLever = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.035, 0.28, 12),
+            steelMat
+        );
+        toggleLever.position.y = 0.12;
+        togglePivot.add(toggleLever);
+        togglePivot.rotation.z = -0.45; // Closed / ON tilt
+
+        // Twisted Copper Leads Connecting Coil Bottom to Switch Box
+        const wireCurve1 = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-0.98, 0.75, 0.38),
+            new THREE.Vector3(-1.22, 0.55, 0.55),
+            new THREE.Vector3(-1.18, 0.42, 0.60)
+        ]);
+        const wireCurve2 = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-0.95, 0.72, 0.44),
+            new THREE.Vector3(-1.16, 0.52, 0.62),
+            new THREE.Vector3(-1.12, 0.42, 0.65)
+        ]);
+        const wire1 = new THREE.Mesh(new THREE.TubeGeometry(wireCurve1, 20, 0.022, 8, false), copperMat);
+        const wire2 = new THREE.Mesh(new THREE.TubeGeometry(wireCurve2, 20, 0.022, 8, false), copperMat);
+        prototypeGroup.add(wire1, wire2);
+
+        // 3E. Animated Eddy-Current / Magnetic Flux Glow Rings inside Coil
+        const fluxGlowGroup = new THREE.Group();
+        prototypeGroup.add(fluxGlowGroup);
+        const glowRings = [];
+        for (let i = 0; i < 4; i++) {
+            const gMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.0,
+                side: THREE.DoubleSide
+            });
+            const gRing = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.02, 48), gMat);
+            gRing.rotation.x = Math.PI / 2;
+            fluxGlowGroup.add(gRing);
+            glowRings.push(gRing);
+        }
+
+        // 3F. Elevator Cabin Assembly with Left & Right Neodymium Magnets
+        const cabinGroup = new THREE.Group();
+        cabinGroup.position.set(0, simState.y, 0);
+        prototypeGroup.add(cabinGroup);
+
+        // Top & Bottom Blue Brackets
+        const bracketGeo = new THREE.BoxGeometry(1.18, 0.14, 0.72);
+        const topBracket = new THREE.Mesh(bracketGeo, bluePlasticMat);
+        topBracket.position.y = 0.46;
+        topBracket.castShadow = true;
+        cabinGroup.add(topBracket);
+
+        const bottomBracket = new THREE.Mesh(bracketGeo, bluePlasticMat);
+        bottomBracket.position.y = -0.46;
+        bottomBracket.castShadow = true;
+        cabinGroup.add(bottomBracket);
+
+        // Guide Sleeves sliding around the steel rods
+        [-rodX, rodX].forEach(x => {
+            const sleeve = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.11, 1.04, 20),
+                bluePlasticMat
+            );
+            sleeve.position.set(x, 0, 0);
+            cabinGroup.add(sleeve);
+        });
+
+        // Clear Acrylic Cabin Box
+        const cabinWalls = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 0.58), acrylicMat);
+        cabinGroup.add(cabinWalls);
+
+        // Two Strong Neodymium (NdFeB) Block Magnets on Left & Right Faces
+        const magGeo = new THREE.BoxGeometry(0.16, 0.56, 0.42);
+        const leftMagnet = new THREE.Mesh(magGeo, neodymiumMat);
+        leftMagnet.position.set(-0.86, 0, 0);
+        leftMagnet.castShadow = true;
+        cabinGroup.add(leftMagnet);
+
+        const rightMagnet = new THREE.Mesh(magGeo, neodymiumMat);
+        rightMagnet.position.set(0.86, 0, 0);
+        rightMagnet.castShadow = true;
+        cabinGroup.add(rightMagnet);
+
+        // =========================================================================
+        // 4. INTERACTIVE UI CONTROLS & CAMERA PRESETS
+        // =========================================================================
+        function releaseCabin() {
+            if (simState.hasLanded) {
+                resetCabin();
+            }
+            simState.isDropping = true;
+            simState.hasLanded = false;
+            document.getElementById('landing-banner').classList.add('hidden');
+        }
+
+        function resetCabin() {
+            simState.isDropping = false;
+            simState.hasLanded = false;
+            simState.y = simState.topY;
+            simState.v = 0;
+            simState.t = 0;
+            simState.emf = 0;
+            simState.brakeForce = 0;
+            simState.history = [];
+            cabinGroup.position.y = simState.y;
+            updateTelemetryUI();
+            drawChart();
+            document.getElementById('landing-banner').classList.add('hidden');
+        }
+
+        function toggleBrakeSwitch() {
+            simState.brakeEnabled = !simState.brakeEnabled;
+            const btn = document.getElementById('btn-switch');
+            const knob = document.getElementById('switch-knob');
+            const sub = document.getElementById('switch-status-sub');
+            const hint = document.getElementById('switch-theory-hint');
+
+            btn.setAttribute('aria-checked', simState.brakeEnabled);
+
+            if (simState.brakeEnabled) {
+                btn.classList.remove('bg-slate-600');
+                btn.classList.add('bg-emerald-500');
+                knob.classList.remove('translate-x-0');
+                knob.classList.add('translate-x-6');
+                sub.textContent = "CLOSED LOOP (Lenz's Law Active)";
+                sub.className = "text-[11px] text-emerald-400 font-medium mt-0.5";
+                hint.textContent = "Induced current I flows through the closed copper coil, generating an opposing magnetic field (F_brake ∝ v).";
+                togglePivot.rotation.z = -0.45;
+                statusLedMat.color.setHex(0x10b981);
+                statusLedMat.emissive.setHex(0x10b981);
+            } else {
+                btn.classList.remove('bg-emerald-500');
+                btn.classList.add('bg-slate-600');
+                knob.classList.remove('translate-x-6');
+                knob.classList.add('translate-x-0');
+                sub.textContent = "OPEN CIRCUIT (No Braking / Free Fall)";
+                sub.className = "text-[11px] text-rose-400 font-medium mt-0.5";
+                hint.textContent = "Circuit is open (I = 0). No opposing magnetic force is produced; cabin drops rapidly under gravity.";
+                togglePivot.rotation.z = 0.45;
+                statusLedMat.color.setHex(0xef4444);
+                statusLedMat.emissive.setHex(0xef4444);
+            }
+        }
+
+        function updateParams() {
+            const turnsSlider = document.getElementById('slider-turns');
+            const magSlider = document.getElementById('slider-magnet');
+
+            simState.turns = parseInt(turnsSlider.value, 10);
+            simState.magnetGradeIndex = parseInt(magSlider.value, 10);
+            const magObj = magnetGrades[simState.magnetGradeIndex - 1];
+            simState.magnetTesla = magObj.tesla;
+
+            document.getElementById('val-turns').textContent = `${simState.turns} turns`;
+            document.getElementById('val-magnet').textContent = magObj.label;
+
+            rebuildCoilVisuals(simState.turns);
+        }
+
+        function setCameraView(preset) {
+            if (preset === 'iso') {
+                camera.position.set(6.5, 4.4, 8.2);
+                controls.target.set(0, 3.0, 0);
+            } else if (preset === 'front') {
+                camera.position.set(0, 3.4, 9.5);
+                controls.target.set(0, 3.1, 0);
+            } else if (preset === 'coil') {
+                camera.position.set(3.4, 2.2, 4.2);
+                controls.target.set(0, 1.8, 0);
+            }
+            controls.update();
+        }
+
+        function toggleControlPanel() {
+            const panel = document.getElementById('control-panel');
+            panel.classList.toggle('translate-x-[120%]');
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (simState.isDropping) return;
+                releaseCabin();
+            } else if (e.code === 'KeyR') {
+                resetCabin();
+            }
+        });
+
+        // =========================================================================
+        // 5. ELECTROMAGNETIC & KINEMATIC PHYSICS STEP
+        // =========================================================================
+        function stepPhysics(dt) {
+            if (!simState.isDropping || simState.hasLanded) return;
+
+            const g = 9.81; // m/s^2
+            // Compute spatial coupling factor between cabin magnets and copper coil
+            const dy = simState.y - simState.coilCenterY;
+            const halfCoil = simState.coilHeight * 0.62;
+            // Smooth Gaussian-like flux gradient profile inside & near coil ends
+            const coupling = Math.exp(-(dy * dy) / (2 * halfCoil * halfCoil));
+
+            // Faraday's Law: EMF = N * dPhi/dt  (proportional to N, B, coupling, and velocity v)
+            const fluxFactor = (simState.turns / 500) * (simState.magnetTesla / 1.45) * coupling;
+            simState.emf = 2.85 * fluxFactor * simState.v;
+
+            // Lenz's Law Braking Force: F_brake = (B^2 * L^2 * v) / R  (scales with N and B^2 when switch is CLOSED)
+            if (simState.brakeEnabled) {
+                const dampingCoeff = 5.4 * (simState.turns / 500) * Math.pow(simState.magnetTesla / 1.45, 2) * coupling;
+                simState.brakeForce = dampingCoeff * simState.v;
+            } else {
+                simState.brakeForce = 0; // Open circuit -> zero induced current
+            }
+
+            // Net downward acceleration: a = g - (F_brake / m) - tiny guide rail air/sliding drag
+            const airDrag = 0.08 * simState.v;
+            const accel = g - (simState.brakeForce + airDrag) / simState.cabinMass;
+
+            simState.v = Math.max(0, simState.v + accel * dt);
+            // Scale meters to 3D scene units (1m = 3.2 scene units for clear visual motion)
+            simState.y -= simState.v * 2.4 * dt;
+            simState.t += dt;
+
+            // Record telemetry point
+            simState.history.push({
+                t: simState.t,
+                v: simState.v,
+                emf: simState.emf
+            });
+
+            // Check landing on foam pad
+            if (simState.y <= simState.bottomY) {
+                simState.y = simState.bottomY;
+                const impactVel = simState.v;
+                simState.v = 0;
+                simState.emf = 0;
+                simState.brakeForce = 0;
+                simState.isDropping = false;
+                simState.hasLanded = true;
+                showLandingSummary(impactVel, simState.t);
+            }
+
+            cabinGroup.position.y = simState.y;
+            updateTelemetryUI();
+            drawChart();
+        }
+
+        function showLandingSummary(impactVel, totalTime) {
+            const banner = document.getElementById('landing-banner');
+            banner.classList.remove('hidden');
+            if (simState.brakeEnabled) {
+                banner.className = "rounded-xl px-3 py-2 text-xs font-medium text-center border bg-emerald-500/15 border-emerald-500/40 text-emerald-300";
+                banner.innerHTML = `✅ <strong>Safe Gentle Landing!</strong> Drop: ${totalTime.toFixed(2)}s • Impact Speed: ${impactVel.toFixed(2)} m/s`;
+            } else {
+                banner.className = "rounded-xl px-3 py-2 text-xs font-medium text-center border bg-rose-500/15 border-rose-500/40 text-rose-300";
+                banner.innerHTML = `⚠️ <strong>Hard Impact (Brake OFF)!</strong> Drop: ${totalTime.toFixed(2)}s • Impact Speed: ${impactVel.toFixed(2)} m/s`;
+            }
+        }
+
+        function updateTelemetryUI() {
+            document.getElementById('tel-vel').textContent = simState.v.toFixed(2);
+            document.getElementById('tel-time').textContent = simState.t.toFixed(2);
+            document.getElementById('tel-emf').textContent = simState.emf.toFixed(2);
+            document.getElementById('tel-force').textContent = simState.brakeForce.toFixed(2);
+        }
+
+        // =========================================================================
+        // 6. TELEMETRY GRAPH RENDERING (VELOCITY & EMF VS TIME)
+        // =========================================================================
+        const chartCanvas = document.getElementById('telemetry-chart');
+        const chartCtx = chartCanvas.getContext('2d');
+
+        function drawChart() {
+            const rect = chartCanvas.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            if (chartCanvas.width !== Math.floor(rect.width * dpr) || chartCanvas.height !== Math.floor(rect.height * dpr)) {
+                chartCanvas.width = Math.floor(rect.width * dpr);
+                chartCanvas.height = Math.floor(rect.height * dpr);
+            }
+            const w = chartCanvas.width;
+            const h = chartCanvas.height;
+            chartCtx.clearRect(0, 0, w, h);
+
+            // Subtle Grid Lines
+            chartCtx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+            chartCtx.lineWidth = 1;
+            for (let i = 1; i <= 3; i++) {
+                const y = (h / 4) * i;
+                chartCtx.beginPath();
+                chartCtx.moveTo(0, y);
+                chartCtx.lineTo(w, y);
+                chartCtx.stroke();
+            }
+
+            if (simState.history.length < 2) {
+                chartCtx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+                chartCtx.font = `${11 * dpr}px Inter, sans-serif`;
+                chartCtx.textAlign = 'center';
+                chartCtx.fillText('Press "Release Cabin" to plot curves', w / 2, h / 2 + 4);
+                return;
+            }
+
+            const maxT = Math.max(1.5, simState.history[simState.history.length - 1].t);
+            const maxV = 5.5;
+            const maxEmf = 12.0;
+
+            // Plot Velocity Curve (Sky Blue)
+            chartCtx.strokeStyle = '#38bdf8';
+            chartCtx.lineWidth = 2 * dpr;
+            chartCtx.beginPath();
+            simState.history.forEach((pt, idx) => {
+                const px = (pt.t / maxT) * (w - 12) + 6;
+                const py = h - 8 - Math.min(1, pt.v / maxV) * (h - 16);
+                if (idx === 0) chartCtx.moveTo(px, py);
+                else chartCtx.lineTo(px, py);
+            });
+            chartCtx.stroke();
+
+            // Plot Induced EMF Curve (Amber)
+            chartCtx.strokeStyle = '#fbbf24';
+            chartCtx.lineWidth = 1.8 * dpr;
+            chartCtx.beginPath();
+            simState.history.forEach((pt, idx) => {
+                const px = (pt.t / maxT) * (w - 12) + 6;
+                const py = h - 8 - Math.min(1, pt.emf / maxEmf) * (h - 16);
+                if (idx === 0) chartCtx.moveTo(px, py);
+                else chartCtx.lineTo(px, py);
+            });
+            chartCtx.stroke();
+        }
+
+        // =========================================================================
+        // 7. VISUAL EFFECTS & MAIN ANIMATION LOOP
+        // =========================================================================
+        let lastTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            stepPhysics(dt);
+
+            // Animate Copper Coil Emissive Glow & Eddy-Current Flux Rings
+            const intensity = simState.brakeEnabled ? Math.min(1.0, simState.emf / 6.0) : 0;
+
+            coilRings.forEach((ring, idx) => {
+                const distToCabin = Math.abs(ring.position.y - simState.y);
+                const localGlow = intensity * Math.exp(-distToCabin * 1.6);
+                ring.material.emissiveIntensity = 0.15 + localGlow * 1.4;
+            });
+
+            glowRings.forEach((gRing, i) => {
+                if (intensity > 0.05) {
+                    const phase = ((now * 0.003) + i * 0.25) % 1;
+                    gRing.position.y = simState.y - 0.35 + phase * 0.7;
+                    const scale = 0.92 + Math.sin(phase * Math.PI) * 0.14;
+                    gRing.scale.set(scale, scale, 1);
+                    gRing.material.opacity = Math.sin(phase * Math.PI) * intensity * 0.75;
+                } else {
+                    gRing.material.opacity = 0;
+                }
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            drawChart();
+        });
+
+        window.onload = function () {
+            updateParams();
+            drawChart();
+            animate(performance.now());
+        };
+    </script>
+</body>
+</html>
